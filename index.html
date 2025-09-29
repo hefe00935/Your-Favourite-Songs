@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Modern Mood Music Visualizer</title>
+<style>
+  html, body {
+    margin: 0;
+    padding: 0;
+    font-family: 'Segoe UI', sans-serif;
+    background: #121212;
+    color: #fff;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  h1 {
+    margin-top: 20px;
+    font-size: 2rem;
+    color: #ffcc00;
+    text-shadow: 0 0 10px #ffcc00;
+  }
+
+  #bgCanvas {
+    position: fixed;
+    top:0; left:0;
+    width:100%; height:100%;
+    z-index:0;
+  }
+
+  #visualizer {
+    width: 80%;
+    max-width: 650px;
+    height: 300px;
+    border-radius: 20px;
+    background: #1e1e1e;
+    box-shadow: 0 0 40px rgba(255,255,255,0.15);
+    margin: 20px 0;
+    z-index:1;
+  }
+
+  #controls {
+    position: relative;
+    z-index:1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 90%;
+    max-width: 650px;
+    gap: 15px;
+    background: rgba(30,30,30,0.9);
+    padding: 20px;
+    border-radius: 20px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.7);
+  }
+
+  #mood-select {
+    display: flex;
+    justify-content: space-between;
+    width: 100%;
+    gap: 10px;
+  }
+
+  select, input[type=file] {
+    padding: 10px;
+    border-radius: 12px;
+    border: none;
+    font-size: 1rem;
+    flex:1;
+  }
+
+  button {
+    padding: 10px 20px;
+    border: none;
+    border-radius: 12px;
+    cursor: pointer;
+    transition: all 0.2s;
+    font-weight: bold;
+    flex-shrink:0;
+  }
+
+  button:hover {
+    transform: scale(1.05);
+  }
+
+  #play-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    justify-content: center;
+  }
+
+  .play-btn {
+    background: linear-gradient(135deg,#ffcc00,#ffaa00);
+    color: #121212;
+    box-shadow: 0 5px 15px rgba(255,170,0,0.4);
+  }
+
+  .play-btn:hover {
+    background: linear-gradient(135deg,#ffaa00,#ff8800);
+    box-shadow: 0 8px 20px rgba(255,170,0,0.6);
+  }
+
+  .song-list {
+    width: 100%;
+    max-height: 220px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap:5px;
+  }
+
+  .mood-header {
+    font-weight:bold;
+    margin: 8px 0 4px;
+    color:#ffcc00;
+    text-shadow:0 0 5px #ffcc00;
+  }
+
+  .song-item {
+    display:flex;
+    justify-content: space-between;
+    align-items:center;
+    padding:6px 12px;
+    background: rgba(50,50,50,0.6);
+    border-radius:12px;
+    box-shadow:0 2px 8px rgba(0,0,0,0.3);
+    font-size:0.95rem;
+  }
+
+  .song-item button {
+    background: #ff5555;
+    color:#fff;
+    padding:4px 8px;
+    font-size:0.8rem;
+    border-radius:8px;
+    box-shadow:0 2px 5px rgba(0,0,0,0.3);
+  }
+
+  audio {
+    width:100%;
+    border-radius:12px;
+    background: #333;
+    margin-top:10px;
+  }
+
+  /* Scrollbar styling */
+  .song-list::-webkit-scrollbar {
+    width:8px;
+  }
+  .song-list::-webkit-scrollbar-thumb {
+    background: rgba(255,204,0,0.6);
+    border-radius:4px;
+  }
+  .song-list::-webkit-scrollbar-track {
+    background: rgba(255,255,255,0.05);
+  }
+
+</style>
+</head>
+<body>
+
+<canvas id="bgCanvas"></canvas>
+
+<h1>Mood Music Visualizer</h1>
+<canvas id="visualizer" width="650" height="300"></canvas>
+
+<div id="controls">
+  <div id="mood-select">
+    <select id="mood">
+      <option value="happy">😊 Happy</option>
+      <option value="sad">😢 Sad</option>
+      <option value="chill">😎 Chill</option>
+      <option value="energetic">⚡ Energetic</option>
+    </select>
+    <input type="file" id="fileInput" multiple accept=".mp3">
+    <button id="addSongs">Add Songs</button>
+  </div>
+
+  <div class="song-list" id="songList"></div>
+
+  <div id="play-buttons">
+    <button class="play-btn" onclick="playRandom('happy')">Play Random 😊 Happy</button>
+    <button class="play-btn" onclick="playRandom('sad')">Play Random 😢 Sad</button>
+    <button class="play-btn" onclick="playRandom('chill')">Play Random 😎 Chill</button>
+    <button class="play-btn" onclick="playRandom('energetic')">Play Random ⚡ Energetic</button>
+  </div>
+
+  <audio id="audio" controls></audio>
+</div>
+
+<script>
+  // -------- Background Animation --------
+  const bgCanvas = document.getElementById('bgCanvas');
+  const bgCtx = bgCanvas.getContext('2d');
+  function resizeBG(){ bgCanvas.width=window.innerWidth; bgCanvas.height=window.innerHeight; }
+  window.addEventListener('resize', resizeBG);
+  resizeBG();
+
+  const particles = Array.from({length:150},()=>({
+    x:Math.random()*bgCanvas.width,
+    y:Math.random()*bgCanvas.height,
+    r:Math.random()*3+1,
+    dx:(Math.random()-0.5),
+    dy:(Math.random()-0.5)
+  }));
+
+  let t=0;
+  let currentMood='happy';
+  const moodColors = {
+    happy:['#ffea00','#ff8800'],
+    sad:['#0044ff','#001155'],
+    chill:['#00ffaa','#005522'],
+    energetic:['#ff0000','#ff7700']
+  };
+
+  function animateBG(){
+    t+=0.01;
+    const grad=bgCtx.createLinearGradient(0,0,bgCanvas.width,bgCanvas.height);
+    const colors = moodColors[currentMood];
+    grad.addColorStop(0, colors[0]);
+    grad.addColorStop(1, colors[1]);
+    bgCtx.fillStyle=grad;
+    bgCtx.fillRect(0,0,bgCanvas.width,bgCanvas.height);
+
+    particles.forEach(p=>{
+      bgCtx.beginPath();
+      bgCtx.arc(p.x,p.y,p.r,0,Math.PI*2);
+      bgCtx.fillStyle='rgba(255,255,255,0.4)';
+      bgCtx.fill();
+      p.x+=p.dx; p.y+=p.dy;
+      if(p.x>bgCanvas.width)p.x=0;
+      if(p.x<0)p.x=bgCanvas.width;
+      if(p.y>bgCanvas.height)p.y=0;
+      if(p.y<0)p.y=bgCanvas.height;
+    });
+    requestAnimationFrame(animateBG);
+  }
+  animateBG();
+
+  // -------- Visualizer --------
+  const canvas=document.getElementById('visualizer');
+  const ctx=canvas.getContext('2d');
+  const audio=document.getElementById('audio');
+  let audioCtx, analyser, source, dataArray, bufferLength;
+
+  function initVisualizer(){
+    if(!audioCtx){
+      audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+      analyser=audioCtx.createAnalyser();
+      source=audioCtx.createMediaElementSource(audio);
+      source.connect(analyser);
+      analyser.connect(audioCtx.destination);
+      analyser.fftSize=256;
+      bufferLength=analyser.frequencyBinCount;
+      dataArray=new Uint8Array(bufferLength);
+    }
+    drawVisualizer();
+  }
+
+  function drawVisualizer(){
+    requestAnimationFrame(drawVisualizer);
+    analyser.getByteFrequencyData(dataArray);
+    ctx.fillStyle='#121212';
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+
+    const barWidth=(canvas.width/bufferLength)*2.5;
+    let x=0;
+    const colors=moodColors[currentMood];
+    for(let i=0;i<bufferLength;i++){
+      const barHeight=dataArray[i];
+      ctx.fillStyle=`rgb(${Math.min(255,barHeight+100)},${Math.floor(barHeight/2)},${Math.floor(barHeight/1.5)})`;
+      ctx.fillRect(x,canvas.height-barHeight/2,barWidth,barHeight/2);
+      x+=barWidth+1;
+    }
+  }
+
+  // -------- Mood Songs --------
+  const moods=['happy','sad','chill','energetic'];
+  const moodSongs={happy:[],sad:[],chill:[],energetic:[]};
+  const fileInput=document.getElementById('fileInput');
+  const addBtn=document.getElementById('addSongs');
+  const songList=document.getElementById('songList');
+  const moodSelect=document.getElementById('mood');
+
+  addBtn.addEventListener('click',()=>{
+    const mood=moodSelect.value;
+    if(fileInput.files.length===0) return alert("Select files first!");
+    for(let file of fileInput.files){
+      if(!file.name.endsWith(".mp3")) continue;
+      const url=URL.createObjectURL(file);
+      moodSongs[mood].push({name:file.name,url});
+    }
+    fileInput.value='';
+    updateSongList();
+  });
+
+  function updateSongList(){
+    songList.innerHTML='';
+    moods.forEach(mood=>{
+      if(moodSongs[mood].length===0) return;
+      const header=document.createElement('div');
+      header.className='mood-header';
+      header.textContent=mood.toUpperCase();
+      songList.appendChild(header);
+
+      moodSongs[mood].forEach((song,index)=>{
+        const div=document.createElement('div');
+        div.className='song-item';
+        div.innerHTML=`<span>[${mood}] ${song.name}</span> <button onclick="removeSong('${mood}',${index})">❌</button>`;
+        songList.appendChild(div);
+      });
+    });
+  }
+
+  function removeSong(mood,index){
+    moodSongs[mood].splice(index,1);
+    updateSongList();
+  }
+
+  function playRandom(mood){
+    if(moodSongs[mood].length===0) return alert("No songs for this mood!");
+    const random=Math.floor(Math.random()*moodSongs[mood].length);
+    audio.src=moodSongs[mood][random].url;
+    audio.play();
+    currentMood=mood;
+    initVisualizer();
+  }
+</script>
+</body>
+</html>
